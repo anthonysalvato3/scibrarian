@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { errorMessage } from "./format";
 import { commitWithFade } from "./transition";
 
@@ -77,6 +77,25 @@ export function useRecent(key: string, ms: number): boolean {
     return () => clearTimeout(t);
   }, [key, ms]);
   return state.key !== key || state.recent;
+}
+
+// True for `ms` after the latest call to the function it returns: the "Saved"
+// pill beside a switch that saves itself.
+//
+// Each call restarts the clock. With a timer per call, none of them cancelled,
+// the pill went when the earliest still-running one ran out, so a switch
+// flipped quickly showed it, after the last flip, for anything from a moment
+// to the full time.
+export function useFlash(ms: number): [boolean, () => void] {
+  const [shown, setShown] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const flash = useCallback(() => {
+    clearTimeout(timer.current);
+    setShown(true);
+    timer.current = setTimeout(() => setShown(false), ms);
+  }, [ms]);
+  return [shown, flash];
 }
 
 // The `ready` flag, lagging its rise by one cross-fade.

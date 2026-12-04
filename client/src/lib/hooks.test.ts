@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import {
   useCachedFetch,
+  useFlash,
   useHeldWhile,
   useMediaQuery,
   useRecent,
@@ -551,5 +552,34 @@ describe("useReveal", () => {
     expect(result.current).toBe(false);
     transitions.runNext();
     expect(result.current).toBe(true);
+  });
+});
+
+describe("useFlash", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("is shown for its time after a call, and then not", () => {
+    const { result } = renderHook(() => useFlash(2000));
+    expect(result.current[0]).toBe(false);
+    act(() => result.current[1]());
+    expect(result.current[0]).toBe(true);
+    act(() => vi.advanceTimersByTime(1999));
+    expect(result.current[0]).toBe(true);
+    act(() => vi.advanceTimersByTime(1));
+    expect(result.current[0]).toBe(false);
+  });
+
+  // A switch flipped quickly: shown for the full time from the last flip, not
+  // put away on the first flip's schedule.
+  it("counts its time from the latest call", () => {
+    const { result } = renderHook(() => useFlash(2000));
+    act(() => result.current[1]());
+    act(() => vi.advanceTimersByTime(1500));
+    act(() => result.current[1]());
+    act(() => vi.advanceTimersByTime(1999));
+    expect(result.current[0]).toBe(true);
+    act(() => vi.advanceTimersByTime(1));
+    expect(result.current[0]).toBe(false);
   });
 });

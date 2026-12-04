@@ -2,7 +2,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { Share2, Check, Trash2 } from "lucide-react";
 import { api } from "../api";
 import { copyTextToClipboard } from "../lib/clipboard";
-import { useReveal } from "../lib/hooks";
+import { useFlash, useReveal } from "../lib/hooks";
 import { useSources, useTopics, useTopicsError } from "../lib/sources";
 import {
   describeCacheCleared,
@@ -292,7 +292,7 @@ export function Settings({
 
   // The Open Library switch lives outside the settings form and saves
   // immediately; the PUT has patch semantics so only this key is sent.
-  const [librarySaved, setLibrarySaved] = useState(false);
+  const [librarySaved, flashLibrarySaved] = useFlash(2000);
   async function toggleOpenLibrary(on: boolean) {
     if (!settings) return;
     const before = settings;
@@ -305,8 +305,7 @@ export function Settings({
       // the same field so the "Save settings" dirty check stays accurate.
       setSettings((s) => (s ? { ...s, library_open: updated.library_open } : updated));
       setBaseline((b) => (b ? { ...b, library_open: updated.library_open } : updated));
-      setLibrarySaved(true);
-      setTimeout(() => setLibrarySaved(false), 2000);
+      flashLibrarySaved();
     } catch (err) {
       setSettings(before);
       setError(errorMessage(err));
@@ -353,7 +352,7 @@ export function Settings({
   // reader cannot see — stays in the form for Save schedule. And it reports the
   // save as Open Library does, in a pill beside its name: a banner above the
   // form would push the form down every time the switch was flipped.
-  const [pollingSaved, setPollingSaved] = useState(false);
+  const [pollingSaved, flashPollingSaved] = useFlash(2000);
   async function togglePolling(on: boolean) {
     if (!settings) return;
     setError(null);
@@ -362,8 +361,7 @@ export function Settings({
       const updated = await api.updateSettings({ poll_enabled: on });
       setSettings((s) => (s ? { ...s, poll_enabled: updated.poll_enabled } : updated));
       setBaseline((b) => (b ? { ...b, poll_enabled: updated.poll_enabled } : updated));
-      setPollingSaved(true);
-      setTimeout(() => setPollingSaved(false), 2000);
+      flashPollingSaved();
     } catch (err) {
       setSettings((s) => (s ? { ...s, poll_enabled: !on } : s));
       setError(errorMessage(err));
