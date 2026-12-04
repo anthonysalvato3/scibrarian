@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { Settings } from "./Settings";
 import { createSources, SourcesContext, type SourcesApi } from "../lib/sources";
@@ -88,17 +88,20 @@ const POLL_SWITCH = "Check for new papers automatically";
 const pollSwitch = () => screen.getByRole("switch", { name: POLL_SWITCH }) as HTMLInputElement;
 
 describe("a click meant for the help", () => {
-  it("leaves the polling switch alone, on the icon or on the line around it", async () => {
+  it("neither flips nor saves the polling switch, on the icon or on the line around it", async () => {
     await renderSettings();
+    api.updateSettings.mockImplementation(async (patch: Partial<AppSettings>) => ({ ...SHARED, ...patch }));
     const icon = screen.getByRole("button", { name: /^When on, every topic is checked/ });
     fireEvent.click(icon);
     // The label line, which holds the words and the icon: a click in the gap
     // between them, or just past the icon, lands here.
     fireEvent.click(icon.parentElement!);
     expect(pollSwitch().checked).toBe(false);
+    expect(api.updateSettings).not.toHaveBeenCalled();
     // The words are still the switch's label.
     fireEvent.click(screen.getByText(POLL_SWITCH));
     expect(pollSwitch().checked).toBe(true);
+    await waitFor(() => expect(api.updateSettings).toHaveBeenCalledWith({ poll_enabled: true }));
   });
 
   it("doesn't submit the settings form", async () => {

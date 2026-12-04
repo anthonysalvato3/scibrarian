@@ -106,12 +106,13 @@ describe("where the row is", () => {
   it("isn't there while polling is off", async () => {
     api.getSettings.mockResolvedValue({ ...SAVED, poll_enabled: false });
     renderSettings();
-    await screen.findByRole("button", { name: "Save schedule" });
+    await screen.findByRole("switch", { name: "Check for new papers automatically" });
     expect(screen.queryByRole("button", { name: "Configure email alerts…" })).toBeNull();
   });
 
-  // Turning polling on in the form, unsaved, is what brings the row back, so it
-  // can be reached without resuming the emails the reader came to stop.
+  // Turning polling on is what brings the row back: with checks to report, the
+  // emails left on are about to be sent again, and are there to be turned off.
+  // The switch saves only itself, so they are still as they were left.
   it("comes back with the switch, still on if it was left on", async () => {
     api.getSettings.mockResolvedValue({
       ...SAVED,
@@ -119,11 +120,19 @@ describe("where the row is", () => {
       alert_email_enabled: true,
       alert_email_to: "reader@example.org",
     });
+    api.updateSettings.mockImplementation(async (patch: Partial<AppSettings>) => ({
+      ...SAVED,
+      alert_email_enabled: true,
+      alert_email_to: "reader@example.org",
+      ...patch,
+    }));
     renderSettings();
     fireEvent.click(await screen.findByRole("switch", { name: "Check for new papers automatically" }));
     expect(((await configure()) as HTMLButtonElement).disabled).toBe(false);
     expect(screen.getByText("On · sent to reader@example.org")).toBeTruthy();
-    expect(api.updateSettings).not.toHaveBeenCalled();
+    await screen.findByText("Saved");
+    expect(api.updateSettings).toHaveBeenCalledTimes(1);
+    expect(api.updateSettings).toHaveBeenCalledWith({ poll_enabled: true });
   });
 });
 

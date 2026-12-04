@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { Settings } from "./Settings";
 import { createSources, SourcesContext, type SourcesApi } from "../lib/sources";
@@ -9,13 +9,14 @@ import type { AppSettings } from "../types";
 
 afterEach(cleanup);
 
-// The Automatic checks and NCBI forms: two panels, each saved by its own button.
+// The Automatic checks and NCBI forms: two panels, each saved by its own button,
+// but for the polling switch, which saves itself the moment it changes.
 //
-// What's pinned is what each Save sends. The polling switch hides the schedule
-// while it is off, and a hidden field must not ride along: an edit to it is not
-// what the reader is saving, and an invalid one would fail the save on a field
-// they cannot see. And each form sends only its own keys and takes back only
-// those, so an edit waiting in the other is left alone.
+// What's pinned is what each save sends. The switch sends only itself: it hides
+// the schedule while it is off, and a hidden field must not ride along, since
+// an edit to it is not what the reader is saving and an invalid one would fail
+// the save on a field they cannot see. And each form sends only its own keys
+// and takes back only those, so an edit waiting in the other is left alone.
 //
 // pro={null} so ProPanel never mounts, as in the other Settings tests.
 const api = vi.hoisted(() => ({
@@ -87,44 +88,77 @@ const schedule = () => screen.queryByRole("textbox", { name: /^Schedule/ }) as H
 const email = () => screen.getByRole("textbox", { name: "Contact email" }) as HTMLInputElement;
 const saveSchedule = () => screen.getByRole("button", { name: "Save schedule" }) as HTMLButtonElement;
 const saveNcbi = () => screen.getByRole("button", { name: "Save NCBI settings" }) as HTMLButtonElement;
+// Flips the switch and lets its save answer.
+const flip = () =>
+  act(async () => {
+    fireEvent.click(pollSwitch());
+  });
+// The switch's field: its name, its help icon, and the pill that reports a save.
+const switchField = () => within(pollSwitch().closest(".field") as HTMLElement);
+
+describe("the switch", () => {
+  it("saves itself, and only itself", async () => {
+    await renderSettings();
+    await flip();
+    expect(api.updateSettings).toHaveBeenCalledTimes(1);
+    expect(api.updateSettings).toHaveBeenCalledWith({ poll_enabled: true });
+    expect(saveSchedule().disabled).toBe(true);
+
+    await flip();
+    expect(api.updateSettings).toHaveBeenLastCalledWith({ poll_enabled: false });
+  });
+
+  // Beside its name, as Open Library's does, rather than in a banner above the
+  // form that would push the form down.
+  it("says it saved beside its name", async () => {
+    await renderSettings();
+    expect(switchField().queryByText("Saved")).toBeNull();
+    await flip();
+    expect(switchField().getByText("Saved")).toBeTruthy();
+    expect(screen.queryByText("Settings saved.")).toBeNull();
+  });
+
+  it("goes back, and says why, when the save fails", async () => {
+    api.updateSettings.mockRejectedValue(new Error("Server unreachable"));
+    await renderSettings();
+    await flip();
+    expect(screen.getByText("Server unreachable")).toBeTruthy();
+    expect((pollSwitch() as HTMLInputElement).checked).toBe(false);
+    expect(switchField().queryByText("Saved")).toBeNull();
+    expect(schedule()).toBeNull();
+  });
+});
 
 describe("the schedule", () => {
-  it("is shown only while polling is on", async () => {
+  it("is shown, with its Save, only while polling is on", async () => {
     await renderSettings();
     expect(schedule()).toBeNull();
-    fireEvent.click(pollSwitch());
+    expect(screen.queryByRole("button", { name: "Save schedule" })).toBeNull();
+    await flip();
     expect(schedule()!.value).toBe("0 6 * * *");
-    fireEvent.click(pollSwitch());
+    expect(saveSchedule()).toBeTruthy();
+    await flip();
     expect(schedule()).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save schedule" })).toBeNull();
   });
 
-  it("is saved with polling turned on", async () => {
-    await renderSettings();
-    fireEvent.click(pollSwitch());
+  it("is saved alone by Save schedule", async () => {
+    await renderSettings({ ...SAVED, poll_enabled: true });
     fireEvent.change(schedule()!, { target: { value: "0 7 * * *" } });
     fireEvent.click(saveSchedule());
     await waitFor(() => expect(saveSchedule().disabled).toBe(true));
-    expect(api.updateSettings).toHaveBeenCalledWith({ poll_enabled: true, poll_cron: "0 7 * * *" });
+    expect(api.updateSettings).toHaveBeenCalledWith({ poll_cron: "0 7 * * *" });
   });
 
-  it("isn't sent once hidden, and is back with the switch", async () => {
+  it("isn't sent by the switch, and is back with it, still unsaved", async () => {
     await renderSettings({ ...SAVED, poll_enabled: true });
     fireEvent.change(schedule()!, { target: { value: "not a cron line" } });
-    fireEvent.click(pollSwitch());
-    fireEvent.click(saveSchedule());
-    await waitFor(() => expect(saveSchedule().disabled).toBe(true));
+    await flip();
     expect(api.updateSettings).toHaveBeenCalledWith({ poll_enabled: false });
-    fireEvent.click(pollSwitch());
+    await flip();
+    expect(api.updateSettings).toHaveBeenLastCalledWith({ poll_enabled: true });
     expect(schedule()!.value).toBe("not a cron line");
-  });
-
-  // A hidden edit is nothing the reader can see to save.
-  it("doesn't count as an edit while hidden", async () => {
-    await renderSettings();
-    fireEvent.click(pollSwitch());
-    fireEvent.change(schedule()!, { target: { value: "0 7 * * *" } });
-    fireEvent.click(pollSwitch());
-    expect(saveSchedule().disabled).toBe(true);
+    expect(saveSchedule().disabled).toBe(false);
   });
 });
 
@@ -142,7 +176,7 @@ describe("each form's save", () => {
 
     fireEvent.click(saveSchedule());
     await waitFor(() => expect(saveSchedule().disabled).toBe(true));
-    expect(api.updateSettings).toHaveBeenLastCalledWith({ poll_enabled: true, poll_cron: "0 7 * * *" });
+    expect(api.updateSettings).toHaveBeenLastCalledWith({ poll_cron: "0 7 * * *" });
     expect(email().value).toBe("reader@example.org");
   });
 

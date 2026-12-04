@@ -345,17 +345,35 @@ export function Settings({
     }
   }
 
-  // The schedule is sent only while it is on the page. Hidden behind the switch,
-  // an edit to it is not what the reader is saving, and if it were not a valid
-  // cron line the save would fail on a field they cannot see. It waits in the
-  // form instead, there again when the switch is.
+  // The switch saves the moment it changes, as Open Library's does: one that
+  // looked the same and waited for a button was left unsaved by a reader who
+  // took it at its word. It sends only itself, so turned on, the checks run on
+  // the schedule already saved, and an edit waiting in the schedule — or hidden
+  // behind the switch, where an invalid one would fail a save on a field the
+  // reader cannot see — stays in the form for Save schedule. And it reports the
+  // save as Open Library does, in a pill beside its name: a banner above the
+  // form would push the form down every time the switch was flipped.
+  const [pollingSaved, setPollingSaved] = useState(false);
+  async function togglePolling(on: boolean) {
+    if (!settings) return;
+    setError(null);
+    setSettings({ ...settings, poll_enabled: on }); // optimistic; server confirms below
+    try {
+      const updated = await api.updateSettings({ poll_enabled: on });
+      setSettings((s) => (s ? { ...s, poll_enabled: updated.poll_enabled } : updated));
+      setBaseline((b) => (b ? { ...b, poll_enabled: updated.poll_enabled } : updated));
+      setPollingSaved(true);
+      setTimeout(() => setPollingSaved(false), 2000);
+    } catch (err) {
+      setSettings((s) => (s ? { ...s, poll_enabled: !on } : s));
+      setError(errorMessage(err));
+    }
+  }
+
   function saveSchedule(e: FormEvent) {
     e.preventDefault();
     if (!settings) return;
-    const payload: Partial<AppSettings> = settings.poll_enabled
-      ? { poll_enabled: true, poll_cron: settings.poll_cron }
-      : { poll_enabled: false };
-    void save("schedule", payload, Object.keys(payload) as (keyof AppSettings)[]);
+    void save("schedule", { poll_cron: settings.poll_cron }, ["poll_cron"]);
   }
 
   async function saveNcbi(e: FormEvent) {
@@ -369,14 +387,12 @@ export function Settings({
   }
 
   // Each Save button is enabled only when what its form shows differs from
-  // what's persisted — the schedule, then, only while it is shown, as it is
-  // only then that it is sent. The API key is write-only (never read back from
-  // the server), so any entry there always counts as a change.
+  // what's persisted. Save schedule saves the schedule alone, the switch above
+  // it saving itself, and is on the page only while the schedule is. The API
+  // key is write-only (never read back from the server), so any entry there
+  // always counts as a change.
   const scheduleDirty =
-    settings != null &&
-    baseline != null &&
-    (settings.poll_enabled !== baseline.poll_enabled ||
-      (settings.poll_enabled && settings.poll_cron !== baseline.poll_cron));
+    settings != null && baseline != null && settings.poll_cron !== baseline.poll_cron;
   const ncbiDirty =
     settings != null &&
     baseline != null &&
@@ -503,6 +519,9 @@ export function Settings({
               <span className="label-line">
                 <label htmlFor="settings-poll-enabled">Check for new papers automatically</label>
                 <InfoTip id="settings-poll-enabled-help" text={HELP.polling} />
+                {/* After the icon, not between it and the words, so that
+                    nothing on the line moves when it comes and goes. */}
+                {pollingSaved && <span className="pill">Saved <Check size={12} className="inline-icon" aria-hidden /></span>}
               </span>
               <input
                 id="settings-poll-enabled"
@@ -511,13 +530,13 @@ export function Settings({
                 role="switch"
                 className="switch"
                 checked={settings.poll_enabled}
-                onChange={(e) => setSettings({ ...settings, poll_enabled: e.target.checked })}
+                onChange={(e) => togglePolling(e.target.checked)}
               />
             </div>
-            {/* Only while the switch is on — as it stands in the form, not as
-                saved — since these two are what it turns on. Email alerts left
-                on while it is off stay on and send nothing, and are back in
-                view, to be turned off, the moment there are checks to report. */}
+            {/* Only while the switch is on, since these two are what it turns
+                on. Email alerts left on while it is off stay on and send
+                nothing, and are back in view, to be turned off, the moment
+                there are checks to report. */}
             {settings.poll_enabled && (
               <label>
                 Schedule (cron)
@@ -552,9 +571,13 @@ export function Settings({
                 </span>
               </div>
             )}
-            <button type="submit" disabled={!scheduleDirty}>
-              Save schedule
-            </button>
+            {/* With the switch off there is nothing here for it to save: the
+                switch saves itself. */}
+            {settings.poll_enabled && (
+              <button type="submit" disabled={!scheduleDirty}>
+                Save schedule
+              </button>
+            )}
           </form>
         )}
       </section>
