@@ -9,10 +9,10 @@ import type { AppSettings } from "../types";
 
 afterEach(cleanup);
 
-// The email alerts row in the Polling form, and the dialog it opens.
+// The email alerts row in the Automatic checks form, and the dialog it opens.
 //
 // The dialog saves on its own, with only its own keys, while the form around
-// the button is saved by Save settings. So what's pinned is the seam between
+// the button is saved by Save schedule. So what's pinned is the seam between
 // them: a save in the dialog sends nothing of the form's, and leaves an edit
 // waiting in the form exactly where it was — the bug the Open Library switch
 // was written to avoid. And the row is a server build's: the desktop app sends
@@ -47,6 +47,7 @@ const SAVED: AppSettings = {
   smtp_user: "",
   smtp_from: "",
   has_smtp_pass: false,
+  alert_email_off_reason: "",
   share_urls: [],
   desktop: false,
 };
@@ -90,7 +91,7 @@ async function openDialog() {
 }
 
 describe("where the row is", () => {
-  it("is in a server build's Polling form", async () => {
+  it("is in a server build's Automatic checks form", async () => {
     renderSettings();
     expect(await configure()).toBeTruthy();
     expect(screen.getByText("Off")).toBeTruthy();
@@ -99,28 +100,65 @@ describe("where the row is", () => {
   it("isn't in the desktop app", async () => {
     api.getSettings.mockResolvedValue({ ...SAVED, desktop: true });
     renderSettings();
-    await screen.findByRole("button", { name: "Save settings" });
+    await screen.findByRole("button", { name: "Save schedule" });
     expect(screen.queryByRole("button", { name: "Configure email alerts…" })).toBeNull();
   });
 
-  it("is greyed out while scheduled polling is off", async () => {
+  it("isn't there while polling is off", async () => {
     api.getSettings.mockResolvedValue({ ...SAVED, poll_enabled: false });
     renderSettings();
-    expect(((await configure()) as HTMLButtonElement).disabled).toBe(true);
+    await screen.findByRole("switch", { name: "Check for new papers automatically" });
+    expect(screen.queryByRole("button", { name: "Configure email alerts…" })).toBeNull();
   });
 
-  // Turning polling back on to reach the switch would resume the very emails
-  // the reader came to stop.
-  it("still opens while polling is off, if alerts are on", async () => {
+  // Turning polling on is what brings the row back: with checks to report, the
+  // emails left on are about to be sent again, and are there to be turned off.
+  // The switch saves only itself, so they are still as they were left.
+  it("comes back with the switch, still on if it was left on", async () => {
     api.getSettings.mockResolvedValue({
       ...SAVED,
       poll_enabled: false,
       alert_email_enabled: true,
       alert_email_to: "reader@example.org",
     });
+    api.updateSettings.mockImplementation(async (patch: Partial<AppSettings>) => ({
+      ...SAVED,
+      alert_email_enabled: true,
+      alert_email_to: "reader@example.org",
+      ...patch,
+    }));
     renderSettings();
+    fireEvent.click(await screen.findByRole("switch", { name: "Check for new papers automatically" }));
     expect(((await configure()) as HTMLButtonElement).disabled).toBe(false);
-    expect(screen.getByText("On, but scheduled polling is off, so none are sent")).toBeTruthy();
+    expect(screen.getByText("On · sent to reader@example.org")).toBeTruthy();
+    await screen.findByText("Saved");
+    expect(api.updateSettings).toHaveBeenCalledTimes(1);
+    expect(api.updateSettings).toHaveBeenCalledWith({ poll_enabled: true });
+  });
+});
+
+// The server turns alerts off at startup once their settings can no longer
+// send, and keeps why until they are next saved.
+describe("alerts the server turned off", () => {
+  const REASON = "Add a From address — the username isn't an email address.";
+  const LINE = `Off · turned off because they can't send. ${REASON}`;
+
+  it("say why beside the button, as a warning", async () => {
+    api.getSettings.mockResolvedValue({ ...SAVED, alert_email_off_reason: REASON });
+    renderSettings();
+    await configure();
+    expect(screen.getByText(LINE).className).toBe("hint warn");
+  });
+
+  it("stop saying so once the dialog has saved them", async () => {
+    api.getSettings.mockResolvedValue({ ...SAVED, alert_email_off_reason: REASON });
+    api.updateSettings.mockResolvedValue(SAVED);
+    renderSettings();
+    const dialog = await openDialog();
+    fireEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.queryByText(LINE)).toBeNull();
+    expect(screen.getByText("Off").className).toBe("hint");
   });
 });
 
@@ -163,7 +201,7 @@ describe("the dialog", () => {
     // The form's edit is still there, and still unsaved.
     expect(cron.value).toBe("0 7 * * *");
     expect(
-      (screen.getByRole("button", { name: "Save settings" }) as HTMLButtonElement).disabled
+      (screen.getByRole("button", { name: "Save schedule" }) as HTMLButtonElement).disabled
     ).toBe(false);
     expect(screen.getByText("On · sent to reader@example.org")).toBeTruthy();
   });

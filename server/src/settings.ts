@@ -1,7 +1,7 @@
 import os from "node:os";
 import { BAD_SMTP_PORT, isEmailAddress, mailConfig, smtpPort, type MailSettings } from "./alerts.js";
 import { boundPort, HOST, HOST_IS_LOOPBACK, IS_DESKTOP, type Settings } from "./config.js";
-import { getSettings, setSetting } from "./db.js";
+import { getAlertsOffReason, getSettings, setAlertsOffReason, setSetting } from "./db.js";
 import { isValidCron, rescheduleFromSettings } from "./poller.js";
 import type { AppSettings } from "../../shared/types.js";
 import { httpError } from "./util.js";
@@ -19,7 +19,7 @@ import { MAIL_FIELDS, mailFieldsOf } from "../../shared/mail.js";
 // ---------- what the client is shown ----------
 
 // Every setting but the secrets, of which it is told only whether one is set,
-// and two facts that aren't settings. Written out rather than derived from the
+// and three facts that aren't settings. Written out rather than derived from the
 // rules below, so the compiler holds it to AppSettings, and AppSettings to the
 // settings (ShownSettings).
 export function settingsView(): AppSettings {
@@ -37,6 +37,7 @@ export function settingsView(): AppSettings {
     smtp_user: s.smtp_user,
     smtp_from: s.smtp_from,
     has_smtp_pass: Boolean(s.smtp_pass),
+    alert_email_off_reason: getAlertsOffReason(), // the server's, not a setting
     share_urls: shareUrls(), // derived from the bind address, not a setting
     // Also not a setting: how the server was launched. share_urls is empty for
     // both a loopback server and a desktop app, but the fix differs — one can be
@@ -92,6 +93,9 @@ export function saveSettings(patch: unknown): AppSettings {
   // A password is only ever sent with a username, so one left without could
   // never be used again. Clearing the username is how a login is taken away.
   if (!mail.smtp_user) setSetting("smtp_pass", "");
+  // The alerts saved, on or off: why the server last turned them off was about
+  // settings this save has now been checked over.
+  if (typeof body.alert_email_enabled === "boolean") setAlertsOffReason("");
   rescheduleFromSettings();
   return settingsView();
 }
@@ -168,6 +172,32 @@ function checkAlertsCanSend(body: Record<string, unknown>, mail: MailSettings): 
   if (!enabledAfter) return;
   const config = mailConfig(mail);
   if (typeof config === "string") throw httpError(400, config);
+}
+
+// ---------- alerts that can't send ----------
+
+// Alerts left on with settings that can no longer send are turned off at
+// startup, and why is kept for Settings to show beside the button that sets
+// them up.
+//
+// A save won't leave alerts on unless they can send, so stored ones fail the
+// same check only once an update has made it stricter, and an update means a
+// restart: this is the one place to look. Left on, they would fail in the log
+// after every scheduled check while Settings said they were on. And every save
+// would be refused over them, the automatic-checks switch's too, while the
+// dialog that could fix them was out of sight behind that switch.
+//
+// Settings that fail the check, and nothing else. A mail server that turns a
+// send away may well take the next one, so that is left to the log.
+export function turnOffAlertsThatCantSend(): void {
+  if (IS_DESKTOP) return; // sends nothing, so there is nothing to judge
+  const s = getSettings();
+  if (s.alert_email_enabled !== "1") return;
+  const config = mailConfig(s);
+  if (typeof config !== "string") return;
+  setSetting("alert_email_enabled", "0");
+  setAlertsOffReason(config);
+  console.warn(`[alerts] turned email alerts off, as they can't send: ${config}`);
 }
 
 function write(body: Record<string, unknown>): void {

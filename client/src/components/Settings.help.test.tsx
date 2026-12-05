@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { Settings } from "./Settings";
 import { createSources, SourcesContext, type SourcesApi } from "../lib/sources";
@@ -49,6 +49,7 @@ const SHARED: AppSettings = {
   smtp_user: "",
   smtp_from: "",
   has_smtp_pass: false,
+  alert_email_off_reason: "",
   share_urls: ["http://192.168.1.50:3001"],
   desktop: false,
 };
@@ -81,23 +82,27 @@ async function renderSettings(settings: AppSettings = SHARED) {
     />,
     { wrapper: withSources }
   );
-  await screen.findByRole("switch", { name: "Scheduled polling" });
+  await screen.findByRole("switch", { name: POLL_SWITCH });
 }
 
-const pollSwitch = () => screen.getByRole("switch", { name: "Scheduled polling" }) as HTMLInputElement;
+const POLL_SWITCH = "Check for new papers automatically";
+const pollSwitch = () => screen.getByRole("switch", { name: POLL_SWITCH }) as HTMLInputElement;
 
 describe("a click meant for the help", () => {
-  it("leaves the polling switch alone, on the icon or on the line around it", async () => {
+  it("neither flips nor saves the polling switch, on the icon or on the line around it", async () => {
     await renderSettings();
+    api.updateSettings.mockImplementation(async (patch: Partial<AppSettings>) => ({ ...SHARED, ...patch }));
     const icon = screen.getByRole("button", { name: /^When on, every topic is checked/ });
     fireEvent.click(icon);
     // The label line, which holds the words and the icon: a click in the gap
     // between them, or just past the icon, lands here.
     fireEvent.click(icon.parentElement!);
     expect(pollSwitch().checked).toBe(false);
+    expect(api.updateSettings).not.toHaveBeenCalled();
     // The words are still the switch's label.
-    fireEvent.click(screen.getByText("Scheduled polling"));
+    fireEvent.click(screen.getByText(POLL_SWITCH));
     expect(pollSwitch().checked).toBe(true);
+    await waitFor(() => expect(api.updateSettings).toHaveBeenCalledWith({ poll_enabled: true }));
   });
 
   it("doesn't submit the settings form", async () => {
@@ -117,7 +122,8 @@ describe("a click meant for the help", () => {
 
 describe("where the help is", () => {
   it("prints what a reader copies, rather than hiding it behind an icon", async () => {
-    await renderSettings({ ...SHARED, share_urls: [] });
+    // Checks on, which is when the schedule and its format line are shown.
+    await renderSettings({ ...SHARED, share_urls: [], poll_enabled: true });
     expect(screen.getByText(/Format: min hour day month weekday/)).toBeTruthy();
     expect(screen.getByText("ADMIN_TOKEN")).toBeTruthy();
     expect(screen.getByText("server/.env")).toBeTruthy();
@@ -129,7 +135,7 @@ describe("where the help is", () => {
       screen.getByRole("textbox", { name: "Contact email", description: /^Optional but recommended/ })
     ).toBeTruthy();
     expect(pollSwitch()).toBe(
-      screen.getByRole("switch", { name: "Scheduled polling", description: /^When on, every topic/ })
+      screen.getByRole("switch", { name: POLL_SWITCH, description: /^When on, every topic/ })
     );
   });
 

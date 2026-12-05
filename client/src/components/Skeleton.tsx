@@ -259,63 +259,58 @@ function Covered({
   );
 }
 
-// Mirrors the Polling & NCBI stacked form so the panel doesn't move when the
-// settings arrive: a switch, then three inputs, the first with its format
-// printed under it and the email alerts button after it, then the save button.
-// Each group is the element the form uses there — a .field, or for the cron
-// field a <label> — so the stylesheet spaces both alike, and each control is
-// Covered. A label's bar sits in a block of its own, whose one line of 13px
-// text at 1.5 is the label's height.
-//
-// `cronHint` is that format line, passed from the form that prints it, for
-// FilterSkeleton's reason: under the bar it is the real sentence, so it wraps
-// where the form's does in a narrow window, and a rewording can't leave the
-// stand-in a line short.
-export function StackedFormSkeleton({ cronHint }: { cronHint: ReactNode }) {
-  const label = (
-    <div>
-      <SkeletonBar w={140} h={14} />
-    </div>
-  );
+// Settings' two stacked forms, mirrored so the panels don't move when the
+// settings arrive (but see ScheduleFormSkeleton). Each group is a .field, the
+// element the form uses there, so the stylesheet spaces both alike, and each
+// control is Covered. A label's bar sits in a block of its own, whose one line
+// of 13px text at 1.5 is the label's height.
+const FIELD_LABEL = (
+  <div>
+    <SkeletonBar w={140} h={14} />
+  </div>
+);
+
+// A form's Save button, by the name it carries, which is what makes it as wide.
+function SaveButtonSkeleton({ label }: { label: string }) {
   return (
-    <div className="stacked-form" aria-busy="true" aria-label="Loading settings">
+    <Covered radius={8} style={{ alignSelf: "flex-start" }}>
+      <button type="button">{label}</button>
+    </Covered>
+  );
+}
+
+// The Automatic checks form with its switch off, which is the switch alone:
+// the schedule, the email alerts and Save schedule are shown only while it is
+// on. Off is how every install starts and stays until someone turns it on, so
+// it is a reader who did who sees the panel open out on the reveal. Stood in
+// for as on, it closed up on every visit for everyone who hadn't.
+export function ScheduleFormSkeleton() {
+  return (
+    <div className="stacked-form" aria-busy="true" aria-label="Loading the schedule">
       <div className="field">
-        {label}
+        {FIELD_LABEL}
         {/* As wide as the switch, not the column, as the switch is. */}
         <Covered w={38} h={22} radius={11} center style={{ alignSelf: "flex-start" }}>
           <input type="checkbox" className="switch" />
         </Covered>
       </div>
-      <label>
-        {label}
-        <Covered>
-          <input />
-        </Covered>
-        <Covered w="62%" h={12}>
-          <span className="hint">{cronHint}</span>
-        </Covered>
-      </label>
-      {/* Stood in for on every build, as the Sharing panel is. The desktop app
-          has no such row, and loses this one in the reveal. */}
-      <div className="field">
-        {label}
-        <Covered radius={8} style={{ alignSelf: "flex-start" }}>
-          <button type="button" className="secondary-btn">
-            Configure email alerts…
-          </button>
-        </Covered>
-      </div>
+    </div>
+  );
+}
+
+// The NCBI form: two inputs, then the save button.
+export function NcbiFormSkeleton() {
+  return (
+    <div className="stacked-form" aria-busy="true" aria-label="Loading NCBI settings">
       {[0, 1].map((i) => (
         <div key={i} className="field">
-          {label}
+          {FIELD_LABEL}
           <Covered>
             <input />
           </Covered>
         </div>
       ))}
-      <Covered radius={8} style={{ alignSelf: "flex-start" }}>
-        <button type="button">Save settings</button>
-      </Covered>
+      <SaveButtonSkeleton label="Save NCBI settings" />
     </div>
   );
 }

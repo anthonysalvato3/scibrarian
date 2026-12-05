@@ -1517,7 +1517,7 @@ input:focus {
 }
 
 /* Matches the app's other disabled buttons (e.g. .refresh-btn): dimmed, no
-   pointer affordance. Used by "Save settings" when the form has no edits. */
+   pointer affordance. Used by a form's Save button when it has no edits. */
 .stacked-form button:disabled {
   opacity: 0.6;
   cursor: default;
@@ -1546,7 +1546,7 @@ input:focus {
 /* "Delete all data", at the foot of Settings.
 
    .accent-btn's shape in --danger rather than --accent, because it is a peer of
-   "Add topic…" and "Save settings" and should sit at the same size and
+   "Add topic…" and the Save buttons and should sit at the same size and
    weight as them — the red is the whole of what differs, and making it also
    bigger or louder would be saying the same thing twice.
 
@@ -2866,8 +2866,9 @@ button.info-tip:focus-visible {
   margin-right: auto;
 }
 
-/* The button in the Polling form that opens the dialog. Outlined rather than
-   filled, so Save settings stays the one accent button in that form. */
+/* The button in the Automatic checks form that opens the dialog. Outlined
+   rather than filled, so Save schedule stays the one accent button in that
+   form. */
 .stacked-form button.secondary-btn {
   background: var(--panel);
   color: var(--text);
@@ -2881,7 +2882,7 @@ button.info-tip:focus-visible {
   margin: 0;
 }
 
-/* ---------- section nav (Interests / Library) ---------- */
+/* ---------- section nav (Feeds / Library) ---------- */
 
 .gear-btn {
   display: inline-flex;
@@ -2917,7 +2918,7 @@ html {
 }
 
 /* Pinned to the top of the viewport: which section you're in is exactly what
-   you lose track of while scrolling a few hundred papers, and Interests and
+   you lose track of while scrolling a few hundred papers, and Feeds and
    Bookmarks render the same table, so the nav is the only thing telling them
    apart. It has to carry a background of its own, since the rows scroll
    underneath it. High enough to clear anything positioned that scrolls past,
@@ -3387,7 +3388,7 @@ html {
 }
 
 /* "Remove N selected" — the Library's and Bookmarks' bulk action, in the slot
-   the bulk save occupies in Interests. Shares .save-all-btn's box because
+   the bulk save occupies in Feeds. Shares .save-all-btn's box because
    it lands in the same place and must not change the filter row's height when
    the section changes.
 
@@ -4583,7 +4584,7 @@ html {
    Every other control in Settings is styled and these were not: nothing in the
    stylesheet named them, so Connect, Sync now, Save license, Create code, Copy,
    Share, Disconnect and Revoke all rendered as raw UA chrome inside a panel
-   sitting directly under "Add topic…" and "Save settings". The two
+   sitting directly under "Add topic…" and the Save buttons. The two
    className="primary" and className="danger" hints already in the markup named
    variants that existed nowhere.
 

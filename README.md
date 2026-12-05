@@ -4,19 +4,19 @@ A self-hosted web app that watches the medical topics you choose and keeps a
 **per-topic feed** of the most recent research, pulled from PubMed/NCBI. Runs
 on your laptop or on a server you control.
 
-- Two workspaces: **Interests** (topics you follow) and **Library** (papers you
+- Two workspaces: **Feeds** (topics you follow) and **Library** (papers you
   already have), each with a picker for the topic or collection in view.
 - Every workspace renders three ways — **Table** (sortable), **Timeline**
   (reverse-chronological), and **Graph** — switched from the header.
 - A topic is one or more MeSH headings — a paper has to carry all of them — and
   searches either all of PubMed or a list of journals of its own. Add one from
-  the Interests picker, and edit it from the pencil beside its name or from
+  the Feeds picker, and edit it from the pencil beside its name or from
   **Settings** (the gear icon in the header).
-- **Check for new papers** polls on demand; optional scheduled polling (off by
-  default) runs on a cron expression you set in Settings. A cron only fires while
+- **Check for new papers** runs on demand, and can also run automatically (off by
+  default) on a cron expression you set in Settings. A cron only fires while
   the process is up, so if a schedule was missed while it was down — a closed
   desktop app, a stopped container, a rebooted host — the next startup runs that
-  poll a few seconds in. How long counts as "missed" comes from your own cron, so
+  check a few seconds in. How long counts as "missed" comes from your own cron, so
   a weekly schedule stays weekly.
 - **Email alerts** (server builds; off by default): one email after each
   scheduled check that finds new papers or hits a problem, covering every topic,
@@ -51,7 +51,7 @@ npm run dev        # starts the API (http://localhost:3001) and the UI (http://l
 
 Then open the UI URL printed by Vite (default http://localhost:5173).
 
-1. Switch to **Interests** and choose **Add topic…** from the dropdown.
+1. Switch to **Feeds** and choose **Add topic…** from the dropdown.
 2. Pick the topic's **MeSH headings** — search the vocabulary and pick one or more
    (typing a synonym like `type 2 diabetes` or `NIDDM` finds the official term
    `Diabetes Mellitus, Type 2`). The dialog shows how many papers they match together.
@@ -79,7 +79,7 @@ image.
 Two separate places, split by who owns the value:
 
 - **App settings** live in the UI (gear icon) and are stored in the database:
-  topics and their journals, the polling schedule, an NCBI API key (higher rate limit),
+  topics and their journals, the check schedule, an NCBI API key (higher rate limit),
   your contact email, and the sharing options. Nothing here belongs in a file.
 - **Deploy settings** live in `server/.env` — copy `.env.example` to start.
   These cover `PORT`, `HOST`, `DB_PATH`, `BLOBS_DIR`, and `ADMIN_TOKEN`.

@@ -68,6 +68,16 @@ describe("email alerts in the desktop app", () => {
     expect(sent).toEqual([]);
   });
 
+  // These settings can't send: there is a username and no password. A server
+  // would turn them off at startup, but the desktop app judges nothing it
+  // won't send.
+  it("leaves alerts as they were at startup, even ones that can't send", async () => {
+    const { settingsView, turnOffAlertsThatCantSend } = await import("./settings.js");
+    turnOffAlertsThatCantSend();
+    expect(db.getSettings().alert_email_enabled).toBe("1");
+    expect(settingsView().alert_email_off_reason).toBe("");
+  });
+
   it("has no test email to send", async () => {
     const res = await fetch(`${base}/api/settings/test-email`, {
       method: "POST",

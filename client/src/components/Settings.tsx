@@ -1,8 +1,8 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { Share2, Check, Trash2 } from "lucide-react";
 import { api } from "../api";
 import { copyTextToClipboard } from "../lib/clipboard";
-import { useReveal } from "../lib/hooks";
+import { useFlash, useReveal } from "../lib/hooks";
 import { useSources, useTopics, useTopicsError } from "../lib/sources";
 import {
   describeCacheCleared,
@@ -15,7 +15,7 @@ import { Banner } from "./Banner";
 import { ConfirmDialog } from "./Dialogs";
 import { alertSettingsOf, EmailAlertsDialog } from "./EmailAlertsDialog";
 import { InfoTip } from "./InfoTip";
-import { ListRowSkeleton, SkeletonBar, StackedFormSkeleton } from "./Skeleton";
+import { ListRowSkeleton, NcbiFormSkeleton, ScheduleFormSkeleton, SkeletonBar } from "./Skeleton";
 import { ProPanel } from "./ProPanel";
 import type { ViewerCache } from "../lib/viewerCache";
 import type {
@@ -29,14 +29,14 @@ import { canPoll } from "../../../shared/topic";
 // What "Delete all data" is asking about, in the terms the app is navigated in.
 //
 // Fixed text rather than counts. The three sections are what someone actually
-// holds a picture of — the Library, Interests and Bookmarks in the header — so
+// holds a picture of — the Library, Feeds and Bookmarks in the header — so
 // naming them says what will be missing afterwards in the words the UI already
 // uses, which a row of totals does not. It is also the same sentence every
 // time, which is what makes it possible to have read it once and know what the
 // button does.
 const RESET_WARNING =
-  "All papers saved to library, interests, and bookmarks will be deleted. " +
-  "All library collections, interest topics, and bookmark folders will also be deleted. " +
+  "All papers saved to library, feeds, and bookmarks will be deleted. " +
+  "All library collections, feed topics, and bookmark folders will also be deleted. " +
   "This cannot be undone.";
 
 // The help behind an info icon: how a thing works, read once and in the way
@@ -49,29 +49,21 @@ const RESET_WARNING =
 // A bubble that closes when the pointer moves is the wrong place for either.
 const HELP = {
   topics:
-    "Each topic appears under Interests. A topic is one or more MeSH headings, and a paper " +
+    "Each topic has its own feed under Feeds. A topic is one or more MeSH headings, and a paper " +
     "has to carry all of them to appear — typing a synonym (e.g. type 2 diabetes or NIDDM) " +
     "finds the official term (Diabetes Mellitus, Type 2). Each topic searches all of PubMed, " +
     "or journals of its own.",
   polling:
-    "When on, every topic is checked for new papers on the schedule below; “Check for new " +
+    "When on, every topic is checked for new papers on a schedule you set; “Check for new " +
     "papers” works either way. A topic with no journals chosen is skipped.",
-  alerts:
-    "One email after each scheduled check that finds something, covering every topic. " +
-    "Needs scheduled polling on.",
+  // Added to polling's in a server build, the only one that sends email.
+  pollingAlerts: "Email alerts go out only after these checks, so turning this off pauses them.",
+  alerts: "One email after each scheduled check that finds something, covering every topic.",
   email:
     "Optional but recommended. Sent to NCBI and OpenAlex so they can contact you before " +
     "blocking access if requests ever exceed their limits.",
   apiKey: "Optional. A free key raises the rate limit from ~3 to ~10 requests/sec.",
 };
-
-// The cron field's format line. A constant because the form's stand-in prints
-// it too, unseen, to take the room it will (see StackedFormSkeleton).
-const CRON_HINT = (
-  <>
-    Default <code>0 6 * * *</code> = daily at 6am. Format: min hour day month weekday.
-  </>
-);
 
 // Where a topic searches and how much it has found, under its name.
 function scopeLine(t: Topic): string {
@@ -80,12 +72,23 @@ function scopeLine(t: Topic): string {
   return t.articleCount == null ? scope : `${scope} · ${plural(t.articleCount, "paper")}`;
 }
 
-// What the email alerts are set to, beside the button that changes them.
-function alertsLine(s: AppSettings): string {
-  if (!s.alert_email_enabled) return "Off";
-  if (!s.poll_enabled) return "On, but scheduled polling is off, so none are sent";
-  return `On · sent to ${s.alert_email_to}`;
+// What the email alerts are set to, beside the button that changes them. Ones
+// the server turned off at startup, their settings no longer able to send, say
+// why, as a warning, until they are next saved.
+function alertsLine(s: AppSettings): { text: string; warn: boolean } {
+  if (s.alert_email_enabled) return { text: `On · sent to ${s.alert_email_to}`, warn: false };
+  if (s.alert_email_off_reason) {
+    return {
+      text: `Off · turned off because they can't send. ${s.alert_email_off_reason}`,
+      warn: true,
+    };
+  }
+  return { text: "Off", warn: false };
 }
+
+// The two forms, each saved by its own button, and so where a save's report is
+// printed: under the heading of the one it answers.
+type SettingsForm = "schedule" | "ncbi";
 
 export function Settings({
   pro,
@@ -117,7 +120,7 @@ export function Settings({
   // icon and badge from, and nothing else. Carries the panel's fresh reading of
   // those stamps, or null if it couldn't take one; see ProPanel.
   onSharingChanged: (stamps: ProCollectionStamp[] | null) => void;
-  // Papers left the Interests feeds (a topic removed), for the shell to report
+  // Papers left the feeds (a topic removed), for the shell to report
   // the count. A reset reports nothing there: what it destroyed is reported in
   // the panel the button is in, beside the button, rather than in a notice at
   // the top of a page the reader has scrolled to the bottom of.
@@ -131,8 +134,8 @@ export function Settings({
   const topics = useTopics();
   const topicsError = useTopicsError();
   const [settings, setSettings] = useState<AppSettings | null>(null);
-  // The last-persisted settings, held so the "Save settings" button can tell
-  // whether the form has unsaved edits. Kept in step with `settings` wherever
+  // The last-persisted settings, held so each form's Save button can tell
+  // whether that form has unsaved edits. Kept in step with `settings` wherever
   // the server confirms a write (initial load and a successful save).
   const [baseline, setBaseline] = useState<AppSettings | null>(null);
   // False only until the first reload settles — the panels show skeletons
@@ -145,7 +148,7 @@ export function Settings({
 
   const [apiKey, setApiKey] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [savedMsg, setSavedMsg] = useState<string | null>(null);
+  const [savedMsg, setSavedMsg] = useState<{ form: SettingsForm; text: string } | null>(null);
   const [copiedUrl, setCopiedUrl] = useState<string | null>(null);
   const [editingAlerts, setEditingAlerts] = useState(false);
   // The topic warning depends on an article count fetched *before* the dialog
@@ -178,8 +181,8 @@ export function Settings({
   const { cache, clearing: clearingCache } = viewerCache;
   // Reported in this panel rather than through savedMsg or the shell's notice,
   // for the reason resetResult is: both of those draw far from the button that
-  // caused them — savedMsg under the Polling heading, three panels up — and a
-  // result the reader never sees reads as a click that did nothing.
+  // caused them — savedMsg under the Automatic checks or NCBI heading, panels
+  // up — and a result the reader never sees reads as a click that did nothing.
   const [cacheResult, setCacheResult] = useState<{
     kind: "info" | "error";
     message: string;
@@ -289,26 +292,36 @@ export function Settings({
     setTimeout(() => setCopiedUrl((cur) => (cur === url ? null : cur)), 2000);
   }
 
-  // The Open Library switch lives outside the settings form and saves
+  // The Open Library switch lives outside the two forms and saves
   // immediately; the PUT has patch semantics so only this key is sent.
-  const [librarySaved, setLibrarySaved] = useState(false);
+  const [librarySaved, flashLibrarySaved, hideLibrarySaved] = useFlash(2000);
+  // A flip while the switch's last save is still on its way is ignored, the
+  // switch staying as it shows. With two saves out, a failure had nothing sure
+  // to go back to, and answers that came back out of order left the switch
+  // saying what the server didn't. Ignored rather than disabled, which would
+  // take the focus off a switch flipped from the keyboard.
+  const librarySaving = useRef(false);
   async function toggleOpenLibrary(on: boolean) {
-    if (!settings) return;
-    const before = settings;
+    if (!settings || librarySaving.current) return;
+    librarySaving.current = true;
     setError(null);
     setSettings({ ...settings, library_open: on }); // optimistic; server confirms below
     try {
       const updated = await api.updateSettings({ library_open: on });
       // Patch only library_open from the server response — replacing the whole
-      // object would clobber unsaved edits in the settings form. Baseline tracks
-      // the same field so the "Save settings" dirty check stays accurate.
+      // object would clobber unsaved edits in the two forms. Baseline tracks
+      // the same field so the forms' dirty checks stay accurate.
       setSettings((s) => (s ? { ...s, library_open: updated.library_open } : updated));
       setBaseline((b) => (b ? { ...b, library_open: updated.library_open } : updated));
-      setLibrarySaved(true);
-      setTimeout(() => setLibrarySaved(false), 2000);
+      flashLibrarySaved();
     } catch (err) {
-      setSettings(before);
+      // Only itself: the whole object as it was before would also take back
+      // anything saved meanwhile, the polling switch's flip among them.
+      setSettings((s) => (s ? { ...s, library_open: !on } : s));
+      hideLibrarySaved();
       setError(errorMessage(err));
+    } finally {
+      librarySaving.current = false;
     }
   }
 
@@ -318,41 +331,100 @@ export function Settings({
     const alerts = alertSettingsOf(updated);
     setSettings((s) => (s ? { ...s, ...alerts } : updated));
     setBaseline((b) => (b ? { ...b, ...alerts } : updated));
-    setSavedMsg("Email alerts saved.");
+    setSavedMsg({ form: "schedule", text: "Email alerts saved." });
   }
 
-  async function saveSettings(e: FormEvent) {
-    e.preventDefault();
+  // Saves one of the two forms, and takes back from the answer only the keys it
+  // names, for the Open Library switch's reason: an edit waiting in the other
+  // form stays where it is. Nor a field typed in again while the save was on
+  // its way: the answer is what was saved, so the baseline takes it, and the
+  // newer edit stays in the form to be saved in its turn. True when it saved.
+  async function save(
+    form: SettingsForm,
+    payload: Partial<AppSettings> & { ncbi_api_key?: string },
+    keys: (keyof AppSettings)[]
+  ): Promise<boolean> {
     setError(null);
     setSavedMsg(null);
-    if (!settings) return;
     try {
-      const payload: Partial<AppSettings> & { ncbi_api_key?: string } = {
-        ncbi_email: settings.ncbi_email,
-        poll_cron: settings.poll_cron,
-        poll_enabled: settings.poll_enabled,
-      };
-      if (apiKey.trim()) payload.ncbi_api_key = apiKey.trim();
       const updated = await api.updateSettings(payload);
-      setSettings(updated);
-      setBaseline(updated);
-      setApiKey("");
-      setSavedMsg("Settings saved.");
+      const answer = (names: (keyof AppSettings)[]): Partial<AppSettings> =>
+        Object.fromEntries(names.map((k) => [k, updated[k]]));
+      setSettings((s) => {
+        if (!s) return updated;
+        const unchanged = keys.filter((k) => !(k in payload) || s[k] === payload[k]);
+        return { ...s, ...answer(unchanged) };
+      });
+      setBaseline((b) => (b ? { ...b, ...answer(keys) } : updated));
+      setSavedMsg({ form, text: "Settings saved." });
+      return true;
     } catch (err) {
       setError(errorMessage(err));
+      return false;
     }
   }
 
-  // Enable "Save settings" only when the form differs from what's persisted.
-  // The API key is write-only (never read back from the server), so any entry
-  // there always counts as a change.
-  const settingsDirty =
+  // The switch saves the moment it changes, as Open Library's does: one that
+  // looked the same and waited for a button was left unsaved by a reader who
+  // took it at its word. It sends only itself, so turned on, the checks run on
+  // the schedule already saved, and an edit waiting in the schedule — or hidden
+  // behind the switch, where an invalid one would fail a save on a field the
+  // reader cannot see — stays in the form for Save schedule. And it reports the
+  // save as Open Library does, in a pill beside its name: a banner above the
+  // form would push the form down every time the switch was flipped.
+  const [pollingSaved, flashPollingSaved, hidePollingSaved] = useFlash(2000);
+  // A flip while its last save is on its way is ignored, as Open Library's is.
+  const pollingSaving = useRef(false);
+  async function togglePolling(on: boolean) {
+    if (!settings || pollingSaving.current) return;
+    pollingSaving.current = true;
+    setError(null);
+    setSettings({ ...settings, poll_enabled: on }); // optimistic; server confirms below
+    try {
+      const updated = await api.updateSettings({ poll_enabled: on });
+      setSettings((s) => (s ? { ...s, poll_enabled: updated.poll_enabled } : updated));
+      setBaseline((b) => (b ? { ...b, poll_enabled: updated.poll_enabled } : updated));
+      flashPollingSaved();
+    } catch (err) {
+      setSettings((s) => (s ? { ...s, poll_enabled: !on } : s));
+      hidePollingSaved();
+      setError(errorMessage(err));
+    } finally {
+      pollingSaving.current = false;
+    }
+  }
+
+  function saveSchedule(e: FormEvent) {
+    e.preventDefault();
+    if (!settings) return;
+    void save("schedule", { poll_cron: settings.poll_cron }, ["poll_cron"]);
+  }
+
+  async function saveNcbi(e: FormEvent) {
+    e.preventDefault();
+    if (!settings) return;
+    const payload: Partial<AppSettings> & { ncbi_api_key?: string } = {
+      ncbi_email: settings.ncbi_email,
+    };
+    if (apiKey.trim()) payload.ncbi_api_key = apiKey.trim();
+    // Cleared only if it still holds the key that was sent, for save's reason.
+    const sent = apiKey;
+    if (await save("ncbi", payload, ["ncbi_email", "has_api_key"])) {
+      setApiKey((typed) => (typed === sent ? "" : typed));
+    }
+  }
+
+  // Each Save button is enabled only when what its form shows differs from
+  // what's persisted. Save schedule saves the schedule alone, the switch above
+  // it saving itself, and is on the page only while the schedule is. The API
+  // key is write-only (never read back from the server), so any entry there
+  // always counts as a change.
+  const scheduleDirty =
+    settings != null && baseline != null && settings.poll_cron !== baseline.poll_cron;
+  const ncbiDirty =
     settings != null &&
     baseline != null &&
-    (settings.ncbi_email !== baseline.ncbi_email ||
-      settings.poll_cron !== baseline.poll_cron ||
-      settings.poll_enabled !== baseline.poll_enabled ||
-      apiKey.trim() !== "");
+    (settings.ncbi_email !== baseline.ncbi_email || apiKey.trim() !== "");
 
   // Every panel waits for the slowest of them.
   //
@@ -452,12 +524,20 @@ export function Settings({
         </ul>
       </section>
 
+      {/* Two panels, each its own form, rather than one: the switch at the top
+          hides what it governs, and in a single form the NCBI fields left under
+          it would read as governed too. They aren't — "Check for new papers"
+          uses them with the switch off. */}
       <section className="panel">
-        <h2>Polling & NCBI</h2>
-        <Banner kind="success" message={savedMsg} onDismiss={() => setSavedMsg(null)} />
-        {!ready && <StackedFormSkeleton cronHint={CRON_HINT} />}
+        <h2>Automatic checks</h2>
+        <Banner
+          kind="success"
+          message={savedMsg?.form === "schedule" ? savedMsg.text : null}
+          onDismiss={() => setSavedMsg(null)}
+        />
+        {!ready && <ScheduleFormSkeleton />}
         {ready && settings && (
-          <form className="stacked-form" onSubmit={saveSettings}>
+          <form className="stacked-form" onSubmit={saveSchedule}>
             {/* A field with an info icon is a div whose <label> holds only the
                 words, and the icon sits beside it. Inside the label, a click
                 that missed the icon by a pixel would land on the label and flip
@@ -465,8 +545,18 @@ export function Settings({
                 description. */}
             <div className="field">
               <span className="label-line">
-                <label htmlFor="settings-poll-enabled">Scheduled polling</label>
-                <InfoTip id="settings-poll-enabled-help" text={HELP.polling} />
+                <label htmlFor="settings-poll-enabled">Check for new papers automatically</label>
+                <InfoTip
+                  id="settings-poll-enabled-help"
+                  text={
+                    settings.desktop === false
+                      ? `${HELP.polling} ${HELP.pollingAlerts}`
+                      : HELP.polling
+                  }
+                />
+                {/* After the icon, not between it and the words, so that
+                    nothing on the line moves when it comes and goes. */}
+                {pollingSaved && <span className="pill">Saved <Check size={12} className="inline-icon" aria-hidden /></span>}
               </span>
               <input
                 id="settings-poll-enabled"
@@ -475,22 +565,30 @@ export function Settings({
                 role="switch"
                 className="switch"
                 checked={settings.poll_enabled}
-                onChange={(e) => setSettings({ ...settings, poll_enabled: e.target.checked })}
+                onChange={(e) => togglePolling(e.target.checked)}
               />
             </div>
-            <label>
-              Poll schedule (cron)
-              <input
-                value={settings.poll_cron}
-                onChange={(e) => setSettings({ ...settings, poll_cron: e.target.value })}
-                disabled={!settings.poll_enabled}
-              />
-              <span className="hint">{CRON_HINT}</span>
-            </label>
+            {/* Only while the switch is on, since these two are what it turns
+                on. Email alerts left on while it is off stay on and send
+                nothing, and are back in view, to be turned off, the moment
+                there are checks to report. */}
+            {settings.poll_enabled && (
+              <label>
+                Schedule (cron)
+                <input
+                  value={settings.poll_cron}
+                  onChange={(e) => setSettings({ ...settings, poll_cron: e.target.value })}
+                />
+                <span className="hint">
+                  Default <code>0 6 * * *</code> = daily at 6am. Format: min hour day month
+                  weekday.
+                </span>
+              </label>
+            )}
             {/* Server builds only, on `=== false` for Sharing's reason. The
                 desktop app sends nothing: it polls while its window is open,
                 so the reader is already looking at what an email would say. */}
-            {settings.desktop === false && (
+            {settings.poll_enabled && settings.desktop === false && (
               <div className="field alerts-row">
                 <span className="label-line">
                   <span>Email alerts</span>
@@ -502,22 +600,39 @@ export function Settings({
                     className="secondary-btn"
                     aria-describedby="settings-alerts-state settings-alerts-help"
                     onClick={() => setEditingAlerts(true)}
-                    // Alerts left on can always be turned off.
-                    disabled={!settings.poll_enabled && !settings.alert_email_enabled}
                   >
                     Configure email alerts…
                   </button>
                   <span
                     id="settings-alerts-state"
-                    className={
-                      settings.alert_email_enabled && !settings.poll_enabled ? "hint warn" : "hint"
-                    }
+                    className={alertsLine(settings).warn ? "hint warn" : "hint"}
                   >
-                    {alertsLine(settings)}
+                    {alertsLine(settings).text}
                   </span>
                 </span>
               </div>
             )}
+            {/* With the switch off there is nothing here for it to save: the
+                switch saves itself. */}
+            {settings.poll_enabled && (
+              <button type="submit" disabled={!scheduleDirty}>
+                Save schedule
+              </button>
+            )}
+          </form>
+        )}
+      </section>
+
+      <section className="panel">
+        <h2>NCBI access</h2>
+        <Banner
+          kind="success"
+          message={savedMsg?.form === "ncbi" ? savedMsg.text : null}
+          onDismiss={() => setSavedMsg(null)}
+        />
+        {!ready && <NcbiFormSkeleton />}
+        {ready && settings && (
+          <form className="stacked-form" onSubmit={saveNcbi}>
             <div className="field">
               <span className="label-line">
                 <label htmlFor="settings-ncbi-email">Contact email</label>
@@ -546,8 +661,8 @@ export function Settings({
                 placeholder={settings.has_api_key ? "•••••• (leave blank to keep)" : "optional"}
               />
             </div>
-            <button type="submit" disabled={!settingsDirty}>
-              Save settings
+            <button type="submit" disabled={!ncbiDirty}>
+              Save NCBI settings
             </button>
           </form>
         )}
@@ -740,7 +855,7 @@ export function Settings({
         <h2>Delete all data</h2>
         <p className="hint">
           Permanently deletes everything in this library: every paper, topic, journal, saved
-          folder, collection, and every stored PDF. Your polling and NCBI settings are kept,
+          folder, collection, and every stored PDF. Your schedule and NCBI settings are kept,
           and so are the MeSH and journal reference lists — so the pickers still work when you
           start again.
           {pro && " Your organization pairing and license are kept too."} This cannot be
