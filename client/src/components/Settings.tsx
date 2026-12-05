@@ -134,8 +134,8 @@ export function Settings({
   const topics = useTopics();
   const topicsError = useTopicsError();
   const [settings, setSettings] = useState<AppSettings | null>(null);
-  // The last-persisted settings, held so the "Save settings" button can tell
-  // whether the form has unsaved edits. Kept in step with `settings` wherever
+  // The last-persisted settings, held so each form's Save button can tell
+  // whether that form has unsaved edits. Kept in step with `settings` wherever
   // the server confirms a write (initial load and a successful save).
   const [baseline, setBaseline] = useState<AppSettings | null>(null);
   // False only until the first reload settles — the panels show skeletons
@@ -181,8 +181,8 @@ export function Settings({
   const { cache, clearing: clearingCache } = viewerCache;
   // Reported in this panel rather than through savedMsg or the shell's notice,
   // for the reason resetResult is: both of those draw far from the button that
-  // caused them — savedMsg under the Automatic checks or NCBI heading, panels up — and a
-  // result the reader never sees reads as a click that did nothing.
+  // caused them — savedMsg under the Automatic checks or NCBI heading, panels
+  // up — and a result the reader never sees reads as a click that did nothing.
   const [cacheResult, setCacheResult] = useState<{
     kind: "info" | "error";
     message: string;
@@ -292,7 +292,7 @@ export function Settings({
     setTimeout(() => setCopiedUrl((cur) => (cur === url ? null : cur)), 2000);
   }
 
-  // The Open Library switch lives outside the settings form and saves
+  // The Open Library switch lives outside the two forms and saves
   // immediately; the PUT has patch semantics so only this key is sent.
   const [librarySaved, flashLibrarySaved, hideLibrarySaved] = useFlash(2000);
   // A flip while the switch's last save is still on its way is ignored, the
@@ -309,8 +309,8 @@ export function Settings({
     try {
       const updated = await api.updateSettings({ library_open: on });
       // Patch only library_open from the server response — replacing the whole
-      // object would clobber unsaved edits in the settings form. Baseline tracks
-      // the same field so the "Save settings" dirty check stays accurate.
+      // object would clobber unsaved edits in the two forms. Baseline tracks
+      // the same field so the forms' dirty checks stay accurate.
       setSettings((s) => (s ? { ...s, library_open: updated.library_open } : updated));
       setBaseline((b) => (b ? { ...b, library_open: updated.library_open } : updated));
       flashLibrarySaved();
