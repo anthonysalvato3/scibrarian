@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { closeTempDb, openTempDb, type Db } from "./test-db.js";
 
 // Saving the settings, and the mail login a stored password belongs to — see
@@ -10,6 +10,10 @@ import { closeTempDb, openTempDb, type Db } from "./test-db.js";
 // the server and username it was saved with, and it goes with the username.
 // Each rule below is one that a save or a test email could break quietly: a
 // password handed to another server is read back by whoever runs it.
+
+// Read once, at import, by config.ts: a server, since the desktop app judges
+// no alerts at startup (see alerts-desktop.test.ts).
+delete process.env.SCIBRARIAN_DESKTOP;
 
 let db: Db;
 let settings: typeof import("./settings.js");
@@ -67,6 +71,7 @@ afterAll(closeTempDb);
 
 beforeEach(() => {
   configure();
+  db.setAlertsOffReason("");
   rescheduled.length = 0;
 });
 
@@ -213,6 +218,58 @@ describe("a save", () => {
   it("puts the schedule it saved into effect", () => {
     settings.saveSettings({ poll_enabled: true, poll_cron: "0 7 * * *" });
     expect(rescheduled).toEqual([{ poll_enabled: "1", poll_cron: "0 7 * * *" }]);
+  });
+});
+
+// Stored alerts fail the check a save makes only once an update has made it
+// stricter. Here that is a username saved without a password.
+describe("alerts that can't send, at startup", () => {
+  beforeEach(() => {
+    configure({ smtp_pass: "" });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("are turned off, and Settings is told why", () => {
+    settings.turnOffAlertsThatCantSend();
+    expect(db.getSettings().alert_email_enabled).toBe("0");
+    expect(settings.settingsView()).toMatchObject({
+      alert_email_enabled: false,
+      alert_email_off_reason:
+        "Add the password, or clear the username if the mail server needs no login.",
+    });
+  });
+
+  // Left on, they turned away every save, the automatic-checks switch's with
+  // them, while the dialog that fixes them is shown only once checks are on.
+  it("no longer turn away a save of something else", () => {
+    configure({ smtp_pass: "", poll_enabled: "0" });
+    settings.turnOffAlertsThatCantSend();
+    settings.saveSettings({ poll_enabled: true });
+    expect(db.getSettings().poll_enabled).toBe("1");
+  });
+
+  it("are explained until the alerts are next saved, whatever that save leaves them", () => {
+    settings.turnOffAlertsThatCantSend();
+    settings.saveSettings({ poll_cron: "0 7 * * *" });
+    expect(settings.settingsView().alert_email_off_reason).not.toBe("");
+    settings.saveSettings({ alert_email_enabled: false });
+    expect(settings.settingsView().alert_email_off_reason).toBe("");
+  });
+
+  it("are explained still after a save of the alerts that was refused", () => {
+    settings.turnOffAlertsThatCantSend();
+    expect(refusal(() => settings.saveSettings({ alert_email_enabled: true }))).toMatchObject({
+      status: 400,
+    });
+    expect(settings.settingsView().alert_email_off_reason).not.toBe("");
+  });
+
+  it("leave alerts that can send as they are", () => {
+    configure();
+    settings.turnOffAlertsThatCantSend();
+    expect(db.getSettings().alert_email_enabled).toBe("1");
+    expect(settings.settingsView().alert_email_off_reason).toBe("");
   });
 });
 

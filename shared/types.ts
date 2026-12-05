@@ -721,6 +721,9 @@ export interface AppSettings {
   smtp_user: string;
   smtp_from: string;
   has_smtp_pass: boolean;
+  // Why the server turned the alerts off at startup, their settings no longer
+  // able to send; "" when it didn't, or once the alerts are next saved.
+  alert_email_off_reason: string;
   // URLs where other machines can reach this server; empty when bound to loopback.
   share_urls: string[];
   // True in the desktop build, which is loopback-only by construction — so

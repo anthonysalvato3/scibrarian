@@ -49,6 +49,7 @@ const SHARED: AppSettings = {
   smtp_user: "",
   smtp_from: "",
   has_smtp_pass: false,
+  alert_email_off_reason: "",
   share_urls: ["http://192.168.1.50:3001"],
   desktop: false,
 };

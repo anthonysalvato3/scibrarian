@@ -247,5 +247,6 @@ export function alertSettingsOf(s: AppSettings) {
     alert_email_enabled: s.alert_email_enabled,
     ...mailFieldsOf(s),
     has_smtp_pass: s.has_smtp_pass,
+    alert_email_off_reason: s.alert_email_off_reason,
   };
 }

@@ -876,6 +876,19 @@ export function setLastPollAttemptAt(iso: string): void {
   setSettingStmt.run("last_poll_attempt_at", iso);
 }
 
+// Why the server turned email alerts off at startup ("" if it didn't), shown
+// beside the button that sets them up until the alerts are next saved; see
+// turnOffAlertsThatCantSend. Server-managed like last_poll_attempt_at, so kept
+// out of SETTING_DEFAULTS: no save can write it.
+export function getAlertsOffReason(): string {
+  const row = getSettingStmt.get("alert_email_off_reason") as { value: string } | undefined;
+  return row?.value ?? "";
+}
+
+export function setAlertsOffReason(reason: string): void {
+  setSettingStmt.run("alert_email_off_reason", reason);
+}
+
 // ---------- journals ----------
 
 // Journal rows carry the catalog's metric (when the nlm_id matches a catalog

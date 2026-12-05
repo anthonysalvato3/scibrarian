@@ -78,10 +78,18 @@ function scopeLine(t: Topic): string {
   return t.articleCount == null ? scope : `${scope} · ${plural(t.articleCount, "paper")}`;
 }
 
-// What the email alerts are set to, beside the button that changes them.
-function alertsLine(s: AppSettings): string {
-  if (!s.alert_email_enabled) return "Off";
-  return `On · sent to ${s.alert_email_to}`;
+// What the email alerts are set to, beside the button that changes them. Ones
+// the server turned off at startup, their settings no longer able to send, say
+// why, as a warning, until they are next saved.
+function alertsLine(s: AppSettings): { text: string; warn: boolean } {
+  if (s.alert_email_enabled) return { text: `On · sent to ${s.alert_email_to}`, warn: false };
+  if (s.alert_email_off_reason) {
+    return {
+      text: `Off · turned off because they can't send. ${s.alert_email_off_reason}`,
+      warn: true,
+    };
+  }
+  return { text: "Off", warn: false };
 }
 
 // The two forms, each saved by its own button, and so where a save's report is
@@ -563,8 +571,11 @@ export function Settings({
                   >
                     Configure email alerts…
                   </button>
-                  <span id="settings-alerts-state" className="hint">
-                    {alertsLine(settings)}
+                  <span
+                    id="settings-alerts-state"
+                    className={alertsLine(settings).warn ? "hint warn" : "hint"}
+                  >
+                    {alertsLine(settings).text}
                   </span>
                 </span>
               </div>

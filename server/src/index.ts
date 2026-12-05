@@ -15,6 +15,7 @@ import {
 } from "./config.js";
 import { db, holdingsByPmids } from "./db.js"; // importing also initializes schema + seed on startup
 import { sweepAtStartup } from "./holding.js";
+import { turnOffAlertsThatCantSend } from "./settings.js";
 import { api, isAdminRequest } from "./routes.js";
 import { loadPro, proInstalled } from "./pro-hooks.js";
 import {
@@ -311,6 +312,8 @@ export async function start(options: StartOptions = {}): Promise<{ port: number;
 
   // Here, before the bind and before loadPro: see sweepAtStartup.
   sweepAtStartup();
+  // Before the bind too, so the first Settings page served already says why.
+  turnOffAlertsThatCantSend();
 
   // Before the bind, so no request can arrive at a half-registered Pro router.
   // A module that fails to load is fatal rather than a silent downgrade to the

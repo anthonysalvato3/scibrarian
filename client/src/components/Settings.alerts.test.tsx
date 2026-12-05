@@ -47,6 +47,7 @@ const SAVED: AppSettings = {
   smtp_user: "",
   smtp_from: "",
   has_smtp_pass: false,
+  alert_email_off_reason: "",
   share_urls: [],
   desktop: false,
 };
@@ -133,6 +134,31 @@ describe("where the row is", () => {
     await screen.findByText("Saved");
     expect(api.updateSettings).toHaveBeenCalledTimes(1);
     expect(api.updateSettings).toHaveBeenCalledWith({ poll_enabled: true });
+  });
+});
+
+// The server turns alerts off at startup once their settings can no longer
+// send, and keeps why until they are next saved.
+describe("alerts the server turned off", () => {
+  const REASON = "Add a From address — the username isn't an email address.";
+  const LINE = `Off · turned off because they can't send. ${REASON}`;
+
+  it("say why beside the button, as a warning", async () => {
+    api.getSettings.mockResolvedValue({ ...SAVED, alert_email_off_reason: REASON });
+    renderSettings();
+    await configure();
+    expect(screen.getByText(LINE).className).toBe("hint warn");
+  });
+
+  it("stop saying so once the dialog has saved them", async () => {
+    api.getSettings.mockResolvedValue({ ...SAVED, alert_email_off_reason: REASON });
+    api.updateSettings.mockResolvedValue(SAVED);
+    renderSettings();
+    const dialog = await openDialog();
+    fireEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.queryByText(LINE)).toBeNull();
+    expect(screen.getByText("Off").className).toBe("hint");
   });
 });
 

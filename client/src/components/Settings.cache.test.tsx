@@ -50,6 +50,7 @@ const DESKTOP: AppSettings = {
   smtp_user: "",
   smtp_from: "",
   has_smtp_pass: false,
+  alert_email_off_reason: "",
   share_urls: [],
   desktop: true,
 };
