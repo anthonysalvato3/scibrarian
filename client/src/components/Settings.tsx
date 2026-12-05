@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { Share2, Check, Trash2 } from "lucide-react";
 import { api } from "../api";
 import { copyTextToClipboard } from "../lib/clipboard";
@@ -301,8 +301,15 @@ export function Settings({
   // The Open Library switch lives outside the settings form and saves
   // immediately; the PUT has patch semantics so only this key is sent.
   const [librarySaved, flashLibrarySaved] = useFlash(2000);
+  // A flip while the switch's last save is still on its way is ignored, the
+  // switch staying as it shows. With two saves out, a failure had nothing sure
+  // to go back to, and answers that came back out of order left the switch
+  // saying what the server didn't. Ignored rather than disabled, which would
+  // take the focus off a switch flipped from the keyboard.
+  const librarySaving = useRef(false);
   async function toggleOpenLibrary(on: boolean) {
-    if (!settings) return;
+    if (!settings || librarySaving.current) return;
+    librarySaving.current = true;
     const before = settings;
     setError(null);
     setSettings({ ...settings, library_open: on }); // optimistic; server confirms below
@@ -317,6 +324,8 @@ export function Settings({
     } catch (err) {
       setSettings(before);
       setError(errorMessage(err));
+    } finally {
+      librarySaving.current = false;
     }
   }
 
@@ -361,8 +370,11 @@ export function Settings({
   // save as Open Library does, in a pill beside its name: a banner above the
   // form would push the form down every time the switch was flipped.
   const [pollingSaved, flashPollingSaved] = useFlash(2000);
+  // A flip while its last save is on its way is ignored, as Open Library's is.
+  const pollingSaving = useRef(false);
   async function togglePolling(on: boolean) {
-    if (!settings) return;
+    if (!settings || pollingSaving.current) return;
+    pollingSaving.current = true;
     setError(null);
     setSettings({ ...settings, poll_enabled: on }); // optimistic; server confirms below
     try {
@@ -373,6 +385,8 @@ export function Settings({
     } catch (err) {
       setSettings((s) => (s ? { ...s, poll_enabled: !on } : s));
       setError(errorMessage(err));
+    } finally {
+      pollingSaving.current = false;
     }
   }
 

@@ -17,6 +17,7 @@ afterEach(cleanup);
 // an edit to it is not what the reader is saving and an invalid one would fail
 // the save on a field they cannot see. And each form sends only its own keys
 // and takes back only those, so an edit waiting in the other is left alone.
+// Open Library's switch, which saves itself the same way, is here too.
 //
 // pro={null} so ProPanel never mounts, as in the other Settings tests.
 const api = vi.hoisted(() => ({
@@ -96,6 +97,18 @@ const flip = () =>
   });
 // The switch's field: its name, its help icon, and the pill that reports a save.
 const switchField = () => within(pollSwitch().closest(".field") as HTMLElement);
+const librarySwitch = () => screen.getByRole("switch", { name: "Open Library" }) as HTMLInputElement;
+// A shared server, so the Sharing panel shows Open Library.
+const SHARED: AppSettings = { ...SAVED, share_urls: ["http://192.0.2.10:3001"] };
+
+// The next save, held until the test answers it.
+function holdNextSave() {
+  let answer!: { resolve: (s: AppSettings) => void; reject: (e: Error) => void };
+  api.updateSettings.mockReturnValueOnce(
+    new Promise<AppSettings>((resolve, reject) => (answer = { resolve, reject }))
+  );
+  return () => answer;
+}
 
 describe("the switch", () => {
   it("saves itself, and only itself", async () => {
@@ -127,6 +140,35 @@ describe("the switch", () => {
     expect((pollSwitch() as HTMLInputElement).checked).toBe(false);
     expect(switchField().queryByText("Saved")).toBeNull();
     expect(schedule()).toBeNull();
+  });
+
+  // Two saves out, each failing in turn, left it on while the server said off.
+  it("ignores a flip while its save is on its way", async () => {
+    const answer = holdNextSave();
+    await renderSettings();
+    fireEvent.click(pollSwitch());
+    fireEvent.click(pollSwitch());
+    expect(api.updateSettings).toHaveBeenCalledTimes(1);
+    expect((pollSwitch() as HTMLInputElement).checked).toBe(true);
+
+    await act(async () => answer().reject(new Error("Server unreachable")));
+    expect((pollSwitch() as HTMLInputElement).checked).toBe(false);
+    await flip();
+    expect(api.updateSettings).toHaveBeenLastCalledWith({ poll_enabled: true });
+  });
+});
+
+describe("the Open Library switch", () => {
+  it("ignores a flip while its save is on its way", async () => {
+    const answer = holdNextSave();
+    await renderSettings(SHARED);
+    fireEvent.click(librarySwitch());
+    fireEvent.click(librarySwitch());
+    expect(api.updateSettings).toHaveBeenCalledTimes(1);
+    expect(librarySwitch().checked).toBe(true);
+
+    await act(async () => answer().reject(new Error("Server unreachable")));
+    expect(librarySwitch().checked).toBe(false);
   });
 });
 
