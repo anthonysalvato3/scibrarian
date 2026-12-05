@@ -300,7 +300,7 @@ export function Settings({
 
   // The Open Library switch lives outside the settings form and saves
   // immediately; the PUT has patch semantics so only this key is sent.
-  const [librarySaved, flashLibrarySaved] = useFlash(2000);
+  const [librarySaved, flashLibrarySaved, hideLibrarySaved] = useFlash(2000);
   // A flip while the switch's last save is still on its way is ignored, the
   // switch staying as it shows. With two saves out, a failure had nothing sure
   // to go back to, and answers that came back out of order left the switch
@@ -324,6 +324,7 @@ export function Settings({
       // Only itself: the whole object as it was before would also take back
       // anything saved meanwhile, the polling switch's flip among them.
       setSettings((s) => (s ? { ...s, library_open: !on } : s));
+      hideLibrarySaved();
       setError(errorMessage(err));
     } finally {
       librarySaving.current = false;
@@ -370,7 +371,7 @@ export function Settings({
   // reader cannot see — stays in the form for Save schedule. And it reports the
   // save as Open Library does, in a pill beside its name: a banner above the
   // form would push the form down every time the switch was flipped.
-  const [pollingSaved, flashPollingSaved] = useFlash(2000);
+  const [pollingSaved, flashPollingSaved, hidePollingSaved] = useFlash(2000);
   // A flip while its last save is on its way is ignored, as Open Library's is.
   const pollingSaving = useRef(false);
   async function togglePolling(on: boolean) {
@@ -385,6 +386,7 @@ export function Settings({
       flashPollingSaved();
     } catch (err) {
       setSettings((s) => (s ? { ...s, poll_enabled: !on } : s));
+      hidePollingSaved();
       setError(errorMessage(err));
     } finally {
       pollingSaving.current = false;

@@ -582,4 +582,16 @@ describe("useFlash", () => {
     act(() => vi.advanceTimersByTime(1));
     expect(result.current[0]).toBe(false);
   });
+
+  // A save that failed while the last one's pill was up.
+  it("is put away at once by the second function, and stays away", () => {
+    const { result } = renderHook(() => useFlash(2000));
+    act(() => result.current[1]());
+    act(() => result.current[2]());
+    expect(result.current[0]).toBe(false);
+    act(() => vi.advanceTimersByTime(2000));
+    expect(result.current[0]).toBe(false);
+    act(() => result.current[1]());
+    expect(result.current[0]).toBe(true);
+  });
 });

@@ -142,6 +142,16 @@ describe("the switch", () => {
     expect(schedule()).toBeNull();
   });
 
+  it("stops saying it saved when the next save fails", async () => {
+    await renderSettings();
+    await flip();
+    expect(switchField().getByText("Saved")).toBeTruthy();
+    api.updateSettings.mockRejectedValueOnce(new Error("Server unreachable"));
+    await flip();
+    expect((pollSwitch() as HTMLInputElement).checked).toBe(true);
+    expect(switchField().queryByText("Saved")).toBeNull();
+  });
+
   // Two saves out, each failing in turn, left it on while the server said off.
   it("ignores a flip while its save is on its way", async () => {
     const answer = holdNextSave();

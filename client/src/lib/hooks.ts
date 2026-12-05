@@ -86,7 +86,11 @@ export function useRecent(key: string, ms: number): boolean {
 // the pill went when the earliest still-running one ran out, so a switch
 // flipped quickly showed it, after the last flip, for anything from a moment
 // to the full time.
-export function useFlash(ms: number): [boolean, () => void] {
+//
+// The second function puts it away at once: a save that failed while the last
+// one's pill was still up would otherwise have "Saved" beside a switch that
+// had just gone back.
+export function useFlash(ms: number): [boolean, () => void, () => void] {
   const [shown, setShown] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>();
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -95,7 +99,11 @@ export function useFlash(ms: number): [boolean, () => void] {
     setShown(true);
     timer.current = setTimeout(() => setShown(false), ms);
   }, [ms]);
-  return [shown, flash];
+  const hide = useCallback(() => {
+    clearTimeout(timer.current);
+    setShown(false);
+  }, []);
+  return [shown, flash, hide];
 }
 
 // The `ready` flag, lagging its rise by one cross-fade.
