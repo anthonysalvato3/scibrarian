@@ -342,7 +342,9 @@ export function Settings({
 
   // Saves one of the two forms, and takes back from the answer only the keys it
   // names, for the Open Library switch's reason: an edit waiting in the other
-  // form stays where it is. True when it saved.
+  // form stays where it is. Nor a field typed in again while the save was on
+  // its way: the answer is what was saved, so the baseline takes it, and the
+  // newer edit stays in the form to be saved in its turn. True when it saved.
   async function save(
     form: SettingsForm,
     payload: Partial<AppSettings> & { ncbi_api_key?: string },
@@ -352,9 +354,14 @@ export function Settings({
     setSavedMsg(null);
     try {
       const updated = await api.updateSettings(payload);
-      const saved: Partial<AppSettings> = Object.fromEntries(keys.map((k) => [k, updated[k]]));
-      setSettings((s) => (s ? { ...s, ...saved } : updated));
-      setBaseline((b) => (b ? { ...b, ...saved } : updated));
+      const answer = (names: (keyof AppSettings)[]): Partial<AppSettings> =>
+        Object.fromEntries(names.map((k) => [k, updated[k]]));
+      setSettings((s) => {
+        if (!s) return updated;
+        const unchanged = keys.filter((k) => !(k in payload) || s[k] === payload[k]);
+        return { ...s, ...answer(unchanged) };
+      });
+      setBaseline((b) => (b ? { ...b, ...answer(keys) } : updated));
       setSavedMsg({ form, text: "Settings saved." });
       return true;
     } catch (err) {
@@ -406,7 +413,11 @@ export function Settings({
       ncbi_email: settings.ncbi_email,
     };
     if (apiKey.trim()) payload.ncbi_api_key = apiKey.trim();
-    if (await save("ncbi", payload, ["ncbi_email", "has_api_key"])) setApiKey("");
+    // Cleared only if it still holds the key that was sent, for save's reason.
+    const sent = apiKey;
+    if (await save("ncbi", payload, ["ncbi_email", "has_api_key"])) {
+      setApiKey((typed) => (typed === sent ? "" : typed));
+    }
   }
 
   // Each Save button is enabled only when what its form shows differs from

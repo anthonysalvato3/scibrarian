@@ -248,6 +248,31 @@ describe("each form's save", () => {
     expect(email().value).toBe("reader@example.org");
   });
 
+  // The answer is what was saved, which a newer edit isn't. Taken over it, the
+  // edit went, and Save went grey as though nothing were left to save.
+  it("keeps an edit made while it was on its way", async () => {
+    const answer = holdNextSave();
+    await renderSettings({ ...SAVED, poll_enabled: true });
+    fireEvent.change(schedule()!, { target: { value: "0 7 * * *" } });
+    fireEvent.click(saveSchedule());
+    fireEvent.change(schedule()!, { target: { value: "0 8 * * *" } });
+    await act(async () => answer().resolve({ ...SAVED, poll_enabled: true, poll_cron: "0 7 * * *" }));
+    expect(schedule()!.value).toBe("0 8 * * *");
+    expect(saveSchedule().disabled).toBe(false);
+  });
+
+  it("keeps an API key typed while it was on its way", async () => {
+    const answer = holdNextSave();
+    await renderSettings();
+    const key = screen.getByLabelText("NCBI API key") as HTMLInputElement;
+    fireEvent.change(key, { target: { value: "first-key" } });
+    fireEvent.click(saveNcbi());
+    fireEvent.change(key, { target: { value: "second-key" } });
+    await act(async () => answer().resolve({ ...SAVED, has_api_key: true }));
+    expect(key.value).toBe("second-key");
+    expect(saveNcbi().disabled).toBe(false);
+  });
+
   it("reports in its own panel", async () => {
     await renderSettings();
     fireEvent.change(email(), { target: { value: "reader@example.org" } });
