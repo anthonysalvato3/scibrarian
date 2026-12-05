@@ -170,6 +170,21 @@ describe("the Open Library switch", () => {
     await act(async () => answer().reject(new Error("Server unreachable")));
     expect(librarySwitch().checked).toBe(false);
   });
+
+  // It used to put back the whole of the settings as they were before it,
+  // undoing on screen a flip of the polling switch the server had saved.
+  it("takes back only itself when its save fails", async () => {
+    const answer = holdNextSave();
+    await renderSettings(SHARED);
+    fireEvent.click(librarySwitch());
+    await flip();
+    expect(api.updateSettings).toHaveBeenLastCalledWith({ poll_enabled: true });
+
+    await act(async () => answer().reject(new Error("Server unreachable")));
+    expect(librarySwitch().checked).toBe(false);
+    expect((pollSwitch() as HTMLInputElement).checked).toBe(true);
+    expect(schedule()).not.toBeNull();
+  });
 });
 
 describe("the schedule", () => {

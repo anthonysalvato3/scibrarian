@@ -310,7 +310,6 @@ export function Settings({
   async function toggleOpenLibrary(on: boolean) {
     if (!settings || librarySaving.current) return;
     librarySaving.current = true;
-    const before = settings;
     setError(null);
     setSettings({ ...settings, library_open: on }); // optimistic; server confirms below
     try {
@@ -322,7 +321,9 @@ export function Settings({
       setBaseline((b) => (b ? { ...b, library_open: updated.library_open } : updated));
       flashLibrarySaved();
     } catch (err) {
-      setSettings(before);
+      // Only itself: the whole object as it was before would also take back
+      // anything saved meanwhile, the polling switch's flip among them.
+      setSettings((s) => (s ? { ...s, library_open: !on } : s));
       setError(errorMessage(err));
     } finally {
       librarySaving.current = false;
