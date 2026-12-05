@@ -259,11 +259,11 @@ function Covered({
   );
 }
 
-// Settings' two stacked forms, mirrored so neither panel moves when the
-// settings arrive. Each group is the element the form uses there — a .field,
-// or for the cron field a <label> — so the stylesheet spaces both alike, and
-// each control is Covered. A label's bar sits in a block of its own, whose one
-// line of 13px text at 1.5 is the label's height.
+// Settings' two stacked forms, mirrored so the panels don't move when the
+// settings arrive (but see ScheduleFormSkeleton). Each group is a .field, the
+// element the form uses there, so the stylesheet spaces both alike, and each
+// control is Covered. A label's bar sits in a block of its own, whose one line
+// of 13px text at 1.5 is the label's height.
 const FIELD_LABEL = (
   <div>
     <SkeletonBar w={140} h={14} />
@@ -279,18 +279,12 @@ function SaveButtonSkeleton({ label }: { label: string }) {
   );
 }
 
-// The Automatic checks form: a switch, then the schedule with its format printed under
-// it and the email alerts button, then the save button.
-//
-// With the switch on, which hides the two between. The one who turned it on is
-// the one opening this page from then on, and it is the first visit, with the
-// switch still off, that has the panel close up on the reveal.
-//
-// `cronHint` is that format line, passed from the form that prints it, for
-// FilterSkeleton's reason: under the bar it is the real sentence, so it wraps
-// where the form's does in a narrow window, and a rewording can't leave the
-// stand-in a line short.
-export function ScheduleFormSkeleton({ cronHint }: { cronHint: ReactNode }) {
+// The Automatic checks form with its switch off, which is the switch alone:
+// the schedule, the email alerts and Save schedule are shown only while it is
+// on. Off is how every install starts and stays until someone turns it on, so
+// it is a reader who did who sees the panel open out on the reveal. Stood in
+// for as on, it closed up on every visit for everyone who hadn't.
+export function ScheduleFormSkeleton() {
   return (
     <div className="stacked-form" aria-busy="true" aria-label="Loading the schedule">
       <div className="field">
@@ -300,26 +294,6 @@ export function ScheduleFormSkeleton({ cronHint }: { cronHint: ReactNode }) {
           <input type="checkbox" className="switch" />
         </Covered>
       </div>
-      <label>
-        {FIELD_LABEL}
-        <Covered>
-          <input />
-        </Covered>
-        <Covered w="62%" h={12}>
-          <span className="hint">{cronHint}</span>
-        </Covered>
-      </label>
-      {/* Stood in for on every build, as the Sharing panel is. The desktop app
-          has no such row, and loses this one in the reveal. */}
-      <div className="field">
-        {FIELD_LABEL}
-        <Covered radius={8} style={{ alignSelf: "flex-start" }}>
-          <button type="button" className="secondary-btn">
-            Configure email alerts…
-          </button>
-        </Covered>
-      </div>
-      <SaveButtonSkeleton label="Save schedule" />
     </div>
   );
 }

@@ -54,22 +54,16 @@ const HELP = {
     "finds the official term (Diabetes Mellitus, Type 2). Each topic searches all of PubMed, " +
     "or journals of its own.",
   polling:
-    "When on, every topic is checked for new papers on the schedule below; “Check for new " +
+    "When on, every topic is checked for new papers on a schedule you set; “Check for new " +
     "papers” works either way. A topic with no journals chosen is skipped.",
+  // Added to polling's in a server build, the only one that sends email.
+  pollingAlerts: "Email alerts go out only after these checks, so turning this off pauses them.",
   alerts: "One email after each scheduled check that finds something, covering every topic.",
   email:
     "Optional but recommended. Sent to NCBI and OpenAlex so they can contact you before " +
     "blocking access if requests ever exceed their limits.",
   apiKey: "Optional. A free key raises the rate limit from ~3 to ~10 requests/sec.",
 };
-
-// The cron field's format line. A constant because the form's stand-in prints
-// it too, unseen, to take the room it will (see ScheduleFormSkeleton).
-const CRON_HINT = (
-  <>
-    Default <code>0 6 * * *</code> = daily at 6am. Format: min hour day month weekday.
-  </>
-);
 
 // Where a topic searches and how much it has found, under its name.
 function scopeLine(t: Topic): string {
@@ -541,7 +535,7 @@ export function Settings({
           message={savedMsg?.form === "schedule" ? savedMsg.text : null}
           onDismiss={() => setSavedMsg(null)}
         />
-        {!ready && <ScheduleFormSkeleton cronHint={CRON_HINT} />}
+        {!ready && <ScheduleFormSkeleton />}
         {ready && settings && (
           <form className="stacked-form" onSubmit={saveSchedule}>
             {/* A field with an info icon is a div whose <label> holds only the
@@ -552,7 +546,14 @@ export function Settings({
             <div className="field">
               <span className="label-line">
                 <label htmlFor="settings-poll-enabled">Check for new papers automatically</label>
-                <InfoTip id="settings-poll-enabled-help" text={HELP.polling} />
+                <InfoTip
+                  id="settings-poll-enabled-help"
+                  text={
+                    settings.desktop === false
+                      ? `${HELP.polling} ${HELP.pollingAlerts}`
+                      : HELP.polling
+                  }
+                />
                 {/* After the icon, not between it and the words, so that
                     nothing on the line moves when it comes and goes. */}
                 {pollingSaved && <span className="pill">Saved <Check size={12} className="inline-icon" aria-hidden /></span>}
@@ -578,7 +579,10 @@ export function Settings({
                   value={settings.poll_cron}
                   onChange={(e) => setSettings({ ...settings, poll_cron: e.target.value })}
                 />
-                <span className="hint">{CRON_HINT}</span>
+                <span className="hint">
+                  Default <code>0 6 * * *</code> = daily at 6am. Format: min hour day month
+                  weekday.
+                </span>
               </label>
             )}
             {/* Server builds only, on `=== false` for Sharing's reason. The
